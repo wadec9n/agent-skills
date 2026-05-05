@@ -14,7 +14,7 @@ skills/
 
 ## Skills
 
-- **[vs-code-theme-builder](skills/vs-code-theme-builder/SKILL.md)** — derive a readable VS Code / Cursor theme from a brand palette. Covers structural coverage, syntax lanes, light/dark tuning, and screenshot-driven review.
+- **[vs-code-theme-builder](skills/vs-code-theme-builder/SKILL.md)** — derive a readable VS Code / Cursor theme from a brand palette. Covers structural coverage, syntax lanes, light/dark tuning, and screenshot-driven review. Bundles `audit-contrast.mjs` as a contrast-auditing utility.
 
 ## Using these skills
 

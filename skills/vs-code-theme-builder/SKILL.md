@@ -1,6 +1,6 @@
 ---
-name: vscode-theme-builder
-description: Build, tune, or review a VS Code color theme — especially when deriving an editor palette from a brand palette. TRIGGER when the user mentions theme.json, tokenColors, semanticTokenColors, workbench colors, TextMate scopes, or asks to create/refine a VS Code or Cursor theme. SKIP for general CSS/design-system work unrelated to editor themes.
+name: vs-code-theme-builder
+description: Build, tune, or review a VS Code or Cursor color theme — especially deriving an editor palette from a brand palette. TRIGGER on theme.json, tokenColors, semanticTokenColors, workbench colors, TextMate scopes. SKIP for general CSS / design-system work unrelated to editor themes.
 ---
 
 # VS Code Theme Replication Playbook
@@ -84,6 +84,26 @@ Use color families intentionally:
 - Properties and object keys can share a structural family
 
 Do not create rainbow noise.
+
+## Heuristics that hold up in practice
+
+- Light themes need more separation than feels necessary
+- Dark themes can handle brighter comments than most theme authors use
+- Stronger line numbers help more than expected
+- JSON keys often need to be warmer or darker than general properties in light mode
+- CSS property names and values usually need distinct families
+- Component tags should read differently from native tags
+- Terminal ANSI palettes should be tuned separately, not reused from syntax colors
+- Imported identifiers often benefit from their own role in JS / TS / MJS
+
+## Anti-patterns
+
+- Copying a brand palette directly into editor roles 1:1
+- Making strings, properties, and comments all the same
+- Using the same color for variables, functions, methods, and built-ins
+- Letting sidebar chrome compete with the editor
+- Treating accessibility as only a contrast-number exercise
+- Borrowing colors from GitHub, Night Owl, or any other theme instead of its structural lessons
 
 ## Workflow
 
@@ -169,33 +189,86 @@ At minimum check:
 
 Use ratios as guardrails, not as the only truth.
 
-### Step 8. Version each meaningful improvement
+## Worked example
 
-If packaging a theme extension:
+Stationery's brand is a warm cream-and-brown stationery palette. Mapping it to editor lanes required introducing two complementary families the brand didn't own:
+
+- **Background / surface** — editor stayed pure white (`#FFFFFF`); sidebars dropped to the brand cream (`#FCFAF6`); panels and hovers warmed slightly further (`#FFFDF9`). Brand brown was far too dark for editor background, so it lives only in keywords and accents.
+- **Keywords, decorators, escapes** — `#8B3D18` / `#A83D16` (deep brand browns). The brand's hero accent worked well as the keyword family.
+- **Strings, attribute values, JSON values** — `#0B784F` (forest green). Derived from the brand greens (Heritage `#2F4B3F`, Sage `#4A6B5A`) but pushed brighter and more saturated so string content reads cleanly against the cream canvas and separates from warm brown identifiers.
+- **Functions, types, tags** — `#00729B` / `#005982` (cool blues). Derived from the brand's structural blue-grays (Dusty Horizon `#5A6B74`, Pale Horizon `#C4CDD4`) but pushed truer-blue and more saturated to give functions and types a distinct lane from warm brown identifiers.
+- **Properties / object keys** — `#99621B` (warm tan). Distinct from keywords (deeper) and from values (green) so JSON / CSS scan cleanly.
+
+The lesson: a two-color brand cannot drive a six-lane editor palette without one or two complementary families. The brand stays recognizable through background, keywords, and accents; the introduced families do the structural work.
+
+## Build structure
+
+A theme repo should have a single `build-themes.mjs` that turns palette objects into `theme-*.json`. The shape that holds up:
+
+1. **Two palette objects** (`light`, `dark`) with the same key set — every key referenced by the transformers must exist in both.
+2. **Three transformers** that take a palette and return slices of the theme: `sharedColors(p)` (workbench), `tokenColors(p)` (TextMate), `semanticTokenColors(p)` (LSP).
+3. **A `theme(name, type, p)` assembler** that combines them into the VS Code theme JSON.
+4. **Validators that run before writing** — these catch the three failure modes that bite hardest:
+
+```js
+// 1. Key drift between light and dark palettes
+const lightKeys = new Set(Object.keys(light));
+const darkKeys = new Set(Object.keys(dark));
+const onlyLight = [...lightKeys].filter((k) => !darkKeys.has(k));
+const onlyDark = [...darkKeys].filter((k) => !lightKeys.has(k));
+if (onlyLight.length || onlyDark.length) {
+  throw new Error(
+    `Palette key drift — light only: [${onlyLight.join(", ")}]; dark only: [${onlyDark.join(", ")}]`,
+  );
+}
+
+// 2. Malformed hex values
+const HEX = /^#[0-9A-Fa-f]{6}([0-9A-Fa-f]{2})?$/;
+for (const [name, palette] of Object.entries({ light, dark })) {
+  for (const [key, value] of Object.entries(palette)) {
+    if (
+      typeof value === "string" &&
+      value.startsWith("#") &&
+      !HEX.test(value)
+    ) {
+      throw new Error(
+        `${name}.${key} = "${value}" is not a valid 6/8-digit hex color`,
+      );
+    }
+  }
+}
+
+// 3. Undefined palette keys leaking into output as the literal string "undefined"
+const json = JSON.stringify(output.data, null, 2);
+if (json.includes('"undefined"')) {
+  throw new Error(
+    `${output.path} contains "undefined" values — a palette key referenced by the transformers is missing`,
+  );
+}
+```
+
+For a complete, production-tuned reference (≈250 workbench keys, ≈60 token rules, full Astro / JSX / CSS / JSON / Markdown overrides), copy from Stationery rather than reinventing the mappings: <https://github.com/wadec9n/stationery-vs-code-theme/blob/main/scripts/build-themes.mjs>
+
+## Auditing contrast
+
+This skill ships [`scripts/audit-contrast.mjs`](scripts/audit-contrast.mjs). It reads built theme JSON, composites alpha against the editor background, and prints the lowest-contrast token rules plus key UI pairs (editor / sidebar / statusbar / button / badge / terminal).
+
+Run it directly against any built theme without copying — accepts paths via argv:
+
+```bash
+node ${CLAUDE_SKILL_DIR}/scripts/audit-contrast.mjs path/to/theme-light.json path/to/theme-dark.json
+# or labeled: light:path/to/light.json dark:path/to/dark.json
+```
+
+Or copy it into the target theme repo's `scripts/` directory if you want it to live there alongside `build-themes.mjs`. Run after the build as a guardrail — not a substitute for screenshot review. Canonical version: <https://github.com/wadec9n/stationery-vs-code-theme/blob/main/scripts/audit-contrast.mjs>
+
+## Packaging
+
+If shipping the theme as a VS Code extension:
 
 - Bump the extension version for each installable improvement
-- Regenerate theme JSON
-- Package a new VSIX
-
-## Heuristics that hold up in practice
-
-- Light themes need more separation than feels necessary
-- Dark themes can handle brighter comments than most theme authors use
-- Stronger line numbers help more than expected
-- JSON keys often need to be warmer or darker than general properties in light mode
-- CSS property names and values usually need distinct families
-- Component tags should read differently from native tags
-- Terminal ANSI palettes should be tuned separately, not reused from syntax colors
-- Imported identifiers often benefit from their own role in JS / TS / MJS
-
-## Anti-patterns
-
-- Copying a brand palette directly into editor roles 1:1
-- Making strings, properties, and comments all the same
-- Using the same color for variables, functions, methods, and built-ins
-- Letting sidebar chrome compete with the editor
-- Treating accessibility as only a contrast-number exercise
-- Borrowing colors from GitHub, Night Owl, or any other theme instead of its structural lessons
+- Regenerate theme JSON before packaging
+- Build a new `.vsix` (e.g. `vsce package`)
 
 ## Definition of done
 
