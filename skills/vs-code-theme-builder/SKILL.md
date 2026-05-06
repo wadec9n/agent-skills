@@ -175,6 +175,8 @@ For each pass, review screenshots of:
 - Markdown / MDX
 - Terminal output
 
+This skill ships a [`demos/`](demos/) directory with sample files across ~30 languages and formats (TS, JSX, Astro, Vue, CSS, SCSS, JSON, JSONC, YAML, TOML, Markdown, MDX, Python, Go, Rust, Java, C#, C++, Ruby, PHP, SQL, Shell, Dockerfile, HTML, regex, diffs, conflict markers, broken syntax, and more). Open them in the target editor with the in-progress theme applied to exercise coverage before screenshotting.
+
 When the user says "this feels muted," trust the lived reading experience over raw contrast numbers.
 
 ### Step 7. Measure practical contrast
